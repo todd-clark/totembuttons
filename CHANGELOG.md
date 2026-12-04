@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.2.46
+
+- Apply circular masks when native aura artwork is initialized so active in-range totems match the base icon.
+
+## 0.2.45
+
+- Match circular EllesmereUI spell icons on regular action bars, including Totem Buttons aura artwork.
+
+## 0.2.44
+
+- Detect Stormstrike cooldown resets in combat using the cooldown activity flags when numeric timing is restricted.
+
+## 0.2.43
+
+- Show Stormstrike reset lightning only after its own cooldown is confirmed to have ended early.
+
+## 0.2.42
+
+- Cycle the Warrior Stances button through learned stances on a normal press, with direct selection available from the flyout.
+
+## 0.2.41
+
+- Keep the Warrior Stances button in sync when a macro or another button changes the active stance.
+
+## 0.2.40
+
+- Add a Warrior Stances button with a flyout for learned stances and optional stance changes on click or gamepad confirmation, enabled by default.
+
+## 0.2.39
+
+- Restore the Stormstrike reset lightning on dedicated Totem Buttons slots, including the native crossbar.
+
 ## 0.2.38
 
 - Keep the active Battle Shout aura artwork in full color in combat, including on copied buttons.

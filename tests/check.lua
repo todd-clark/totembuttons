@@ -25,12 +25,12 @@ for filename in toc:gmatch("[^\r\n]+") do
         if filename == "TotemButtons.lua" then main = source end
     end
 end
-assert(main and #sources == 5, "Incomplete addon load list")
+assert(main and #sources == 6, "Incomplete addon load list")
 
 local addon = {}
 for index = 1, #sources - 1 do sources[index].chunk("TotemButtons", addon) end
 assert(addon.BuildSettings and addon.CreateCrossbar)
-assert(addon.StartGatheringReminder)
+assert(addon.StartGatheringReminder and addon.StartStormstrikeReset)
 assert(addon.WithFlyoutModifier("ALT-1", "CTRL") == "ALT-CTRL-1")
 assert(addon.WithFlyoutModifier("CTRL-1", "CTRL") == nil)
 assert(addon.WithFlyoutModifier("PAD1", "SHIFT") == nil)

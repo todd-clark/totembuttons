@@ -24,6 +24,7 @@ local elements = isShaman and {
     { key = "buffs", label = "Buffs", kind = "buff",
         spells = {19740, 19742, 20217, 19977, 1038, 25780, 1044, 1022, 25782, 25894, 25898, 25890, 25895} },
 } or class == "WARRIOR" and {
+    { key = "stances", label = "Stances", spells = {2457, 71, 2458}, kind = "stance" },
     { key = "battleshout", label = "Battle Shout", spells = {6673}, kind = "buff" },
 } or {}
 
@@ -31,7 +32,7 @@ local function UsesTimedAura(state)
     return state.kind == "shield" or state.kind == "seal" or state.kind == "buff"
 end
 
-local flyoutCastOptions = { aura = "autoCastAura", seal = "autoCastSeal" }
+local flyoutCastOptions = { aura = "autoCastAura", seal = "autoCastSeal", stance = "autoCastStance" }
 
 -- Rank-specific main-hand enchant IDs are a fallback when the icon is unavailable.
 local imbueEnchantFamilies = {
@@ -176,6 +177,24 @@ auraOpacityFrame:SetScript("OnUpdate", function()
     end
 end)
 
+function addon.FitTimedAuraIconMask(art, mask, circle)
+    if circle then
+        if not art.circleMask then
+            -- Create on the same native button as the icon, before it becomes restricted.
+            local ownedMask = art.button:CreateMaskTexture()
+            ownedMask:SetAllPoints(art.icon)
+            ownedMask:SetTexture(mask:GetTexture(), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            ownedMask:Show()
+            art.circleMask = ownedMask
+        end
+        mask = art.circleMask
+    end
+    if art.mask == mask then return end
+    if art.mask then art.icon:RemoveMaskTexture(art.mask) end
+    if mask and not pcall(art.icon.AddMaskTexture, art.icon, mask) then mask = nil end
+    art.mask = mask
+end
+
 local function CreateTimedAuraLayer(state, baseSpell, buffIDs)
     -- Keep native aura frames off the secure action bar's parent and anchor chain.
     local host = CreateFrame("Frame", nil, UIParent)
@@ -227,6 +246,9 @@ local function CreateTimedAuraLayer(state, baseSpell, buffIDs)
             button:SetMouseClickEnabled(false)
             button:SetMouseMotionEnabled(false)
             local art = { button = button, icon = icon }
+            local slotArt = state.crossbarArt or state
+            local mask = slotArt.slotMask
+            addon.FitTimedAuraIconMask(art, mask, mask and mask == slotArt.circleSlotMask)
             layer.buttons[#layer.buttons + 1] = art
             if not buffIDs then
                 local cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
@@ -358,13 +380,7 @@ local function UpdateTimedAuraArtwork(state)
                                 auraButton.icon:SetSize(width, height)
                                 auraButton.width, auraButton.height = width, height
                             end
-                            if auraButton.mask ~= slotMask then
-                                if auraButton.mask then auraButton.icon:RemoveMaskTexture(auraButton.mask) end
-                                if slotMask and not pcall(auraButton.icon.AddMaskTexture, auraButton.icon, slotMask) then
-                                    slotMask = nil
-                                end
-                                auraButton.mask = slotMask
-                            end
+                            addon.FitTimedAuraIconMask(auraButton, slotMask, slotMask and slotMask == art.circleSlotMask)
                             if resized or auraButton.artRevision ~= state.auraArtRevision then
                                 auraButton.icon:SetTexCoord(art.icon:GetTexCoord())
                                 auraButton.artRevision = state.auraArtRevision
@@ -427,7 +443,7 @@ local function PaintButtonTint(state, effect)
     local art = state.crossbarArt or state
     local lowPower = state.lowMana and not (state.spells[1] == 6673 and effect)
     local color = not GatheringSpell() and (tint and "range" or (lowPower and "mana" or "normal")) or "normal"
-    if state.kind ~= "aura" and state.kind ~= "judgement" and state.kind ~= "stormstrike" and state.kind ~= "nova" then
+    if state.kind ~= "aura" and state.kind ~= "stance" and state.kind ~= "judgement" and state.kind ~= "stormstrike" and state.kind ~= "nova" then
         art.icon:SetDesaturated(color == "normal" and not effect and not GatheringSpell()
             and TotemButtonsDB.greyInactive ~= false)
     end
@@ -559,9 +575,9 @@ local function PlayerAuraActive(name)
     return ok and Readable(aura) and aura ~= nil
 end
 
-local function PaladinAuraActive(name)
+local function PersonalFormActive(name, allowAuraFallback)
     if not name then return false end
-    -- The personal aura bar reports which aura this Paladin has selected.
+    -- The stance bar reports active Warrior stances and Paladin auras.
     if GetNumShapeshiftForms and GetShapeshiftFormInfo then
         local count = GetNumShapeshiftForms()
         if Readable(count) and count then
@@ -573,7 +589,7 @@ local function PaladinAuraActive(name)
             end
         end
     end
-    return PlayerAuraActive(name)
+    return allowAuraFallback and PlayerAuraActive(name)
 end
 
 local activeJudgementSeal
@@ -592,8 +608,9 @@ local function PaintSelection(state)
     art.icon:SetTexture(texture or 134400)
     art.buttonTint = nil
     UpdateLowMana(state, selected)
-    if state.kind == "aura" then
-        art.icon:SetDesaturated(TotemButtonsDB.greyInactive ~= false and not PaladinAuraActive(name))
+    if state.kind == "aura" or state.kind == "stance" then
+        art.icon:SetDesaturated(TotemButtonsDB.greyInactive ~= false
+            and not PersonalFormActive(name, state.kind == "aura"))
     elseif state.kind == "judgement" then
         local nativeSealDisplay = UpdateTimedAuraArtwork(state)
         art.icon:SetDesaturated(TotemButtonsDB.greyInactive ~= false and showingJudgement
@@ -611,6 +628,10 @@ local function PaintSelection(state)
         end
     end
     if gathering then art.icon:SetDesaturated(false) end
+    if state.kind == "stormstrike" and addon.PaintStormstrikeReset then
+        addon.PaintStormstrikeReset(art, state.crossbarArt and art.host or state.button,
+            not gathering and (state.host or state.crossbarArt) ~= nil)
+    end
     if selected and state.kind ~= "judgement" then TotemButtonsDB[state.key] = selected end
 
     PaintGlobalCooldown(art, not showingJudgement and selected)
@@ -1319,6 +1340,10 @@ local function CreateButtonHighlight(button, color)
     return wrapper
 end
 
+if isShaman then
+    addon.StartStormstrikeReset(Readable, CreateButtonHighlight)
+end
+
 local function HostKeys(host)
     local name = host:GetName()
     local prefix, index = name:match("^(%a[%w]-)(%d+)$")
@@ -1778,6 +1803,27 @@ local function Build(state)
     -- Set the unit at click time so the same spell action can still use its
     -- normal targeting when there is no eligible mouseover.
     local castUnit = mouseoverCastUnit
+    if state.kind == "stance" then
+        owner:SetAttribute("resolveStanceSpell", [[
+            local selected = ...
+            local flyout = self:GetFrameRef("flyout")
+            local tracked = tonumber(flyout:GetAttribute("state-playerstance"))
+            if tracked and tracked > 0 and selected ~= tracked then return selected end
+            local conditions = self:GetAttribute("stanceConditions")
+            local current = conditions and tonumber((SecureCmdOptionParse(conditions)))
+            return current and self:GetAttribute("nextStance-" .. current) or selected
+        ]])
+        button:SetAttribute("*type-cycleStance", "spell")
+        keyButton:SetAttribute("*type-cycleStance", "spell")
+        castUnit = [[
+            if button == "LeftButton" then
+                local selected = self:GetAttribute("spell1") or self:GetAttribute("spell")
+                self:SetAttribute("*spell-cycleStance", control:RunAttribute("resolveStanceSpell", selected))
+                self:SetAttribute("unit", nil)
+                return "cycleStance"
+            end
+        ]] .. castUnit
+    end
     if state.slot == 4 then
         local sentryName = C_Spell.GetSpellName(6495)
         for _, castButton in ipairs({ button, keyButton }) do
@@ -2072,7 +2118,7 @@ local function ApplyFlyoutModifier(state)
     end
 end
 
-local function RefreshChoices(state, known, knownIDs)
+local function RefreshChoices(state, known, knownIDs, stanceDriver, activeStance)
     local selected = TotemButtonsDB[state.key]
     if state.kind == "judgement" then
         selected = state.flyout:GetAttribute("selectedSeal") or selected
@@ -2138,6 +2184,26 @@ local function RefreshChoices(state, known, knownIDs)
     state.flyout:SetAttribute("hasChoices", count > 0 and #state.spells > 1)
     if #state.spells > 1 then ApplyFlyoutModifier(state) end
     local spell = retained or first
+    if state.kind == "stance" then
+        local nextStance = first
+        state.bindOwner:SetAttribute("stanceConditions", stanceDriver)
+        for index = #state.choices, 1, -1 do
+            local choice = state.choices[index]
+            if choice.spellID then
+                state.bindOwner:SetAttribute("nextStance-" .. choice.spellID, nextStance)
+                nextStance = choice.spellID
+            end
+        end
+    end
+    if state.kind == "stance" and stanceDriver and state.stanceDriver ~= stanceDriver then
+        state.stanceDriver = stanceDriver
+        state.flyout:SetAttribute("_onstate-playerstance", [[
+            local spell = tonumber(newstate)
+            if spell and spell > 0 then self:RunAttribute("selectSpell", spell) end
+        ]])
+        RegisterStateDriver(state.flyout, "playerstance", stanceDriver)
+        spell = activeStance or spell
+    end
     if state.kind == "stormstrike" then
         local name = spell and C_Spell.GetSpellName(spell)
         local macro = name and ("/startattack [harm,nodead]\n/cast " .. name)
@@ -2186,6 +2252,23 @@ local function KnownSpells()
                 end
             end
         end
+    end
+    if class == "WARRIOR" then
+        local clauses, activeStance = {}, nil
+        local count = GetNumShapeshiftForms()
+        for index = 1, Readable(count) and count or 0 do
+            local _, active, _, spell = GetShapeshiftFormInfo(index)
+            if Readable(spell) and spell then
+                local name = C_Spell.GetSpellName(spell)
+                if name then
+                    known[name], knownIDs[spell] = spell, true
+                    clauses[#clauses + 1] = ("[form:%d] %d"):format(index, spell)
+                    if Readable(active) and active then activeStance = spell end
+                end
+            end
+        end
+        clauses[#clauses + 1] = "0"
+        return known, knownIDs, table.concat(clauses, "; "), activeStance
     end
     return known, knownIDs
 end
@@ -2297,8 +2380,21 @@ local function FitSlotArtwork(state, host)
     icon:SetDrawLayer("ARTWORK", 1)
     icon:ClearAllPoints()
     icon:SetAllPoints(hostIcon or host)
+    local actionBars = EllesmereUI and EllesmereUI._ModuleNS and EllesmereUI._ModuleNS.EllesmereUIActionBars
+    local circle = actionBars and actionBars.AB_GetForeverCircleMask
+        and actionBars.AB_GetForeverCircleMask(host)
     local mask
-    if hostIcon and hostIcon.GetNumMaskTextures and hostIcon:GetNumMaskTextures() > 0 then
+    if circle then
+        if not state.circleSlotMask then
+            state.circleSlotMask = host:CreateMaskTexture()
+        end
+        mask = state.circleSlotMask
+        mask:SetParent(host)
+        mask:ClearAllPoints()
+        mask:SetAllPoints(icon)
+        mask:SetTexture(circle:GetTexture(), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:Show()
+    elseif hostIcon and hostIcon.GetNumMaskTextures and hostIcon:GetNumMaskTextures() > 0 then
         mask = hostIcon:GetMaskTexture(1)
     end
     if mask then
@@ -2417,6 +2513,9 @@ local function BindingModeActive()
 end
 
 local function Detach(state)
+    if state.kind == "stormstrike" and addon.PaintStormstrikeReset then
+        addon.PaintStormstrikeReset(state, state.button, false)
+    end
     hosts[state.host]:SetAttribute("slot", nil)
     state.button:Hide()
     RestoreMacroIcon(state)
@@ -2538,9 +2637,9 @@ Refresh = function()
     end
 
     RefreshCrossbarSlots()
-    local known, knownIDs = KnownSpells()
+    local known, knownIDs, stanceDriver, activeStance = KnownSpells()
     for _, state in ipairs(states) do
-        RefreshChoices(state, known, knownIDs)
+        RefreshChoices(state, known, knownIDs, stanceDriver, activeStance)
         UpdateTimer(state)
     end
     RefreshJudgementSeals()
@@ -2723,7 +2822,7 @@ events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
 events:RegisterUnitEvent("UNIT_AURA", "player")
 events:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
 events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-if isPaladin then
+if isPaladin or class == "WARRIOR" then
     events:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
     events:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
 end
@@ -2812,6 +2911,7 @@ events:SetScript("OnEvent", function(_, event, slot, action, spellID)
         end
         BuildSettings()
         EventRegistry:RegisterCallback("EditMode.Exit", ScheduleRefresh, events)
+        EventRegistry:RegisterCallback("EllesmereUI.ActionBarIconMaskChanged", ScheduleRefresh, events)
     end
     if event == "PLAYER_ENTERING_WORLD" then
         if isShaman then RefreshTotemTalents() end
@@ -2887,7 +2987,7 @@ events:SetScript("OnEvent", function(_, event, slot, action, spellID)
         for _, state in ipairs(states) do
             if UsesTimedAura(state) then
                 UpdateTimedAura(state, action)
-            elseif state.kind == "aura" then
+            elseif state.kind == "aura" or state.kind == "stance" then
                 PaintSelection(state)
             end
         end

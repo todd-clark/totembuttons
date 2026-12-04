@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Totem Buttons
 ## Notes: Shaman, Paladin, and Warrior buttons for action bars and the WoW Forever gamepad crossbar.
-## Version: 0.2.38
+## Version: 0.2.46
 ## IconTexture: Interface\AddOns\TotemButtons\Icon.tga
 ## OptionalDeps: EllesmereUIActionBars, Bartender4
 ## SavedVariablesPerCharacter: TotemButtonsDB
@@ -10,4 +10,5 @@ Bindings.lua
 Crossbar.lua
 Settings.lua
 GatheringReminder.lua
+Stormstrike.lua
 TotemButtons.lua

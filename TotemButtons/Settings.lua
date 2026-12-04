@@ -111,6 +111,7 @@ function addon.BuildSettings(deps)
         air = "Right-click to dismiss a totem. While Sentry Totem is active, use the button out of combat to switch views.",
         nova = "Use the modifier and click or press the keybind to drop Magma Totem. On gamepad, hold the button until its icon changes, then release.",
         stormstrike = "Starts autoattack against your target and casts Stormstrike.",
+        stances = "Press to cycle through learned stances. Open the flyout to pick a stance directly.",
         battleshout = "Casts your highest known rank and shows the remaining duration of Battle Shout.",
         judgement = "Choose a seal in the flyout. Out of combat, the button applies that seal if needed. With the chosen seal active or in combat, it casts Judgement.",
     }
@@ -183,9 +184,17 @@ function addon.BuildSettings(deps)
             local kind = state.kind
             local option = flyoutCastOptions[kind]
             if option then
-                local label = kind == "aura" and "Cast aura on select" or "Cast seal on select"
-                local detail = kind == "aura" and "Cast the aura when you choose it in the Auras flyout."
-                    or "Cast the seal when you choose it in the Seals flyout. The Judgement flyout picks a seal for later."
+                local label, detail
+                if kind == "stance" then
+                    label = "Change stance on select"
+                    detail = "Switch stance by clicking a flyout choice or confirming it with A on gamepad."
+                elseif kind == "aura" then
+                    label = "Cast aura on select"
+                    detail = "Cast the aura when you choose it in the Auras flyout."
+                else
+                    label = "Cast seal on select"
+                    detail = "Cast the seal when you choose it in the Seals flyout. The Judgement flyout picks a seal for later."
+                end
                 appearanceAnchor = AddCheck(option, label, detail, appearanceAnchor, 0, function()
                     if InCombatLockdown() or EditModeActive() then return end
                     for _, buttonState in ipairs(states) do

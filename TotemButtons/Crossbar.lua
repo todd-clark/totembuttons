@@ -85,6 +85,9 @@ function addon.CreateCrossbar(deps)
         end
         local unit
         if not gathering then unit = owner:RunAttribute("resolveMouseoverUnit", spell) end
+        if not gathering and owner:GetAttribute("resolveStanceSpell") then
+            spell = owner:RunAttribute("resolveStanceSpell", spell)
+        end
         self:SetAttribute("*spell-TotemButtonsRelease", spell)
         self:SetAttribute("*unit-TotemButtonsRelease", unit)
         return "TotemButtonsRelease", true
@@ -110,6 +113,9 @@ function addon.CreateCrossbar(deps)
         local art = crossbarButtons[button]
         local previous = art.state
         if previous ~= state then
+            if previous and previous.kind == "stormstrike" and addon.PaintStormstrikeReset then
+                addon.PaintStormstrikeReset(art, button, false)
+            end
             art.state = state
             art.alternateSpell = nil
             art.gcdSample = nil
