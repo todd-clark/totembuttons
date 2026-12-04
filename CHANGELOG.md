@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.47
+
+- Preserve saved flyout selections when spellbook refreshes temporarily use a fallback spell. Save changes on flyout confirmation across mouse, keyboard, and gamepad.
+
 ## 0.2.46
 
 - Apply circular masks when native aura artwork is initialized so active in-range totems match the base icon.

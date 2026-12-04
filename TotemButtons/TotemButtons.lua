@@ -632,8 +632,6 @@ local function PaintSelection(state)
         addon.PaintStormstrikeReset(art, state.crossbarArt and art.host or state.button,
             not gathering and (state.host or state.crossbarArt) ~= nil)
     end
-    if selected and state.kind ~= "judgement" then TotemButtonsDB[state.key] = selected end
-
     PaintGlobalCooldown(art, not showingJudgement and selected)
     local cooldown = art.cooldown
     if state.crossbarArt then UpdateCountdownFont(art, art.host:GetSize()) end
@@ -1641,7 +1639,11 @@ local function SetupFlyoutNavigation(state)
     flyout:SetAttribute("confirmChoice", [[
         local index = ...
         local choice = index and self:GetFrameRef("choice" .. index)
-        if choice then self:RunAttribute("selectSpell", choice:GetAttribute("totemSpell")) end
+        local spell = choice and choice:GetAttribute("totemSpell")
+        if spell then
+            self:RunAttribute("selectSpell", spell)
+            self:CallMethod("SaveFlyoutSelection", spell)
+        end
         self:Hide()
     ]])
     flyout:SetAttribute("moveSelection", [[
@@ -1718,7 +1720,6 @@ local function SetupFlyoutNavigation(state)
         if not spell then return end
         if self:GetAttribute("isJudgementPicker") then
             self:SetAttribute("selectedSeal", spell)
-            self:CallMethod("SaveSelectedSeal", spell)
             self:RunAttribute("updateJudgement")
         else
             self:GetFrameRef("keyButton"):SetAttribute("spell", spell)
@@ -2007,10 +2008,11 @@ local function Build(state)
             self:GetFrameRef("button"):SetAttribute("spell1", spell)
         ]])
         flyout:SetAttribute("_onstate-judgementcombat", [[ self:RunAttribute("updateJudgement", newstate) ]])
-        function flyout:SaveSelectedSeal(spell)
-            TotemButtonsDB[state.key] = spell
-        end
         RegisterStateDriver(flyout, "judgementcombat", "[combat] fighting; peace")
+    end
+    function flyout:SaveFlyoutSelection(spell)
+        -- A fallback from the current spellbook is only a runtime action.
+        TotemButtonsDB[state.key] = spell
     end
     flyout:SetAttribute("showChoices", [[
         local mode = self:GetAttribute("inputMode")
@@ -2120,9 +2122,6 @@ end
 
 local function RefreshChoices(state, known, knownIDs, stanceDriver, activeStance)
     local selected = TotemButtonsDB[state.key]
-    if state.kind == "judgement" then
-        selected = state.flyout:GetAttribute("selectedSeal") or selected
-    end
     local selectedName = selected and C_Spell.GetSpellName(selected)
     local first, retained
     UpdateMouseoverModifier(state)
@@ -2218,7 +2217,6 @@ local function RefreshChoices(state, known, knownIDs, stanceDriver, activeStance
         local judgement = knownIDs[judgementSpell] and judgementSpell or (name and known[name])
         state.flyout:SetAttribute("judgementSpell", judgement)
         state.flyout:SetAttribute("selectedSeal", spell)
-        if spell then state.flyout:SaveSelectedSeal(spell) end
         if judgement then state.bindOwner:SetAttribute("mouseover-" .. judgement, "harm") end
         SecureHandlerExecute(state.flyout, [[ self:RunAttribute("updateJudgement", "peace") ]])
     else
