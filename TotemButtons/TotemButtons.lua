@@ -154,8 +154,9 @@ local function UpdateAuraManaTint(layer, state)
         if PaintAuraManaTint(art, lowMana) then painted = true end
     end
     -- A restricted aura child may reject tinting. Let the tinted base icon
-    -- show through the addon-owned shield layer in that case.
-    layer.host.manaDim = state.kind == "shield" and lowMana and not painted and 0.35 or nil
+    -- show through the addon-owned layer in that case.
+    local dimOnFailure = state.kind == "shield" or state.kind == "judgement"
+    layer.host.manaDim = dimOnFailure and lowMana and not painted and 0.35 or nil
 end
 
 local function SetAuraLayerOpacity(host, alpha)
@@ -416,11 +417,37 @@ local function UpdateTimedAuraArtwork(state, barMoved)
     return state.nativeAuraLayers[name] ~= nil
 end
 
+-- Judgement can also be unusable for reasons such as a missing seal.
+-- Check its resource requirement independently when usability is inconclusive.
+local function BelowJudgementManaCost(spell)
+    if not C_Spell.GetSpellPowerCost then return false end
+    local manaType = Enum.PowerType.Mana
+    local mana = UnitPower("player", manaType)
+    if not Readable(mana) or type(mana) ~= "number" then return false end
+    local costs = C_Spell.GetSpellPowerCost(spell)
+    if not Readable(costs) or type(costs) ~= "table" then return false end
+    for _, entry in ipairs(costs) do
+        if Readable(entry) and type(entry) == "table" and Readable(entry.type) and entry.type == manaType then
+            local required = entry.requiredAuraID
+            local hasAura = entry.hasRequiredAura
+            if Readable(required) and (not required or required == 0 or (Readable(hasAura) and hasAura == true)) then
+                local cost = entry.minCost
+                if Readable(cost) and cost == nil then cost = entry.cost end
+                if Readable(cost) and type(cost) == "number" and mana < cost then return true end
+            end
+        end
+    end
+    return false
+end
+
 local function UpdateLowMana(state, spell)
     local lowMana = false
     if spell and C_Spell.IsSpellUsable then
-        local _, insufficientPower = C_Spell.IsSpellUsable(spell)
+        local usable, insufficientPower = C_Spell.IsSpellUsable(spell)
         lowMana = Readable(insufficientPower) and insufficientPower == true
+        if not lowMana and state.kind == "judgement" and not (Readable(usable) and usable == true) then
+            lowMana = BelowJudgementManaCost(spell)
+        end
     end
     if state.lowMana == lowMana then return false end
     state.lowMana = lowMana
@@ -443,7 +470,9 @@ local function PaintButtonTint(state, effect)
     local art = state.crossbarArt or state
     local lowPower = state.lowMana and not (state.spells[1] == 6673 and effect)
     local color = not GatheringSpell() and (tint and "range" or (lowPower and "mana" or "normal")) or "normal"
-    if state.kind ~= "aura" and state.kind ~= "stance" and state.kind ~= "judgement" and state.kind ~= "stormstrike" and state.kind ~= "nova" then
+    if state.kind == "judgement" then
+        art.icon:SetDesaturated(color == "normal" and art.judgementInactive == true)
+    elseif state.kind ~= "aura" and state.kind ~= "stance" and state.kind ~= "stormstrike" and state.kind ~= "nova" then
         art.icon:SetDesaturated(color == "normal" and not effect and not GatheringSpell()
             and TotemButtonsDB.greyInactive ~= false)
     end
@@ -613,8 +642,8 @@ local function PaintSelection(state)
             and not PersonalFormActive(name, state.kind == "aura"))
     elseif state.kind == "judgement" then
         local nativeSealDisplay = UpdateTimedAuraArtwork(state)
-        art.icon:SetDesaturated(TotemButtonsDB.greyInactive ~= false and showingJudgement
-            and (nativeSealDisplay or not activeJudgementSeal))
+        art.judgementInactive = TotemButtonsDB.greyInactive ~= false and showingJudgement
+            and (nativeSealDisplay or not activeJudgementSeal)
     elseif state.kind == "stormstrike" then
         art.icon:SetDesaturated(false)
     end

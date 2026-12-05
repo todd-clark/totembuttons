@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.50
+
+- Give the Judgement button Blizzard’s low-mana blue tint priority over inactive gray, with a mana cost check when spell usability is inconclusive.
+
 ## 0.2.49
 
 - Refresh regular-bar icons, cooldowns, and native aura layers when Ellesmere action bar strata changes.
