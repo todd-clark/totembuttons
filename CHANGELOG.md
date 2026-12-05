@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.49
+
+- Refresh regular-bar icons, cooldowns, and native aura layers when Ellesmere action bar strata changes.
+
+## 0.2.48
+
+- Keep active aura artwork aligned with action bars that move during Ellesmere Advanced Fade, including the combat restore.
+
 ## 0.2.47
 
 - Preserve saved flyout selections when spellbook refreshes temporarily use a fallback spell. Save changes on flyout confirmation across mouse, keyboard, and gamepad.

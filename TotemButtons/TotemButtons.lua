@@ -283,7 +283,7 @@ local function GatheringSpell()
     end
 end
 
-local function UpdateTimedAuraArtwork(state)
+local function UpdateTimedAuraArtwork(state, barMoved)
     local art = state.crossbarArt or state
     local host = art.host
     local button = state.crossbarArt and host or state.button
@@ -332,9 +332,9 @@ local function UpdateTimedAuraArtwork(state)
     for spellName, layer in pairs(state.nativeAuraLayers) do
         local show = visible and spellName == name and (not judgement
             or (selected == judgement and not gathering and TotemButtonsDB.greyInactive ~= false))
-        -- Crossbar layers can move in combat. Reposition the addon-owned
-        -- overlay independently of changes to the native aura children.
-        if visible and (show or totem or judgement) and (canUpdateLayout or state.crossbarArt) then
+        -- Gamepad and secure bar moves can change screen position in combat.
+        -- Update the detached host independently of its native aura children.
+        if visible and (show or totem or judgement) and (canUpdateLayout or state.crossbarArt or barMoved) then
             local x, y = art.icon:GetCenter()
             local width, height = art.icon:GetSize()
             if Readable(x) and Readable(y) and Readable(width) and Readable(height)
@@ -2910,6 +2910,20 @@ events:SetScript("OnEvent", function(_, event, slot, action, spellID)
         BuildSettings()
         EventRegistry:RegisterCallback("EditMode.Exit", ScheduleRefresh, events)
         EventRegistry:RegisterCallback("EllesmereUI.ActionBarIconMaskChanged", ScheduleRefresh, events)
+        EventRegistry:RegisterCallback("EllesmereUI.ActionBarStrataChanged", ScheduleRefresh, events)
+        local auraPositionPending
+        EventRegistry:RegisterCallback("EllesmereUI.ActionBarPositionChanged", function()
+            if auraPositionPending then return end
+            auraPositionPending = true
+            C_Timer.After(0, function()
+                auraPositionPending = nil
+                for _, state in ipairs(states) do
+                    if state.host and not state.crossbarArt and state.nativeAuraLayers then
+                        UpdateTimedAuraArtwork(state, true)
+                    end
+                end
+            end)
+        end, events)
     end
     if event == "PLAYER_ENTERING_WORLD" then
         if isShaman then RefreshTotemTalents() end
