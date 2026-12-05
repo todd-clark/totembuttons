@@ -48,6 +48,7 @@ addon.MigrateHoverModifier(explicit)
 assert(explicit.requireHoverModifier == false and explicit.shiftFlyouts == nil)
 
 local selectSource = assert(main:match('SetAttribute%("selectSpell", %[%[(.-)%]%]'))
+local confirmSource = assert(main:match('SetAttribute%("confirmChoice", %[%[(.-)%]%]'))
 local function fakeFrame()
     return {
         GetAttribute = function(self, key) return self[key] end,
@@ -57,23 +58,32 @@ local function fakeFrame()
 end
 local flyout = fakeFrame()
 flyout.button, flyout.keyButton = fakeFrame(), fakeFrame()
-local selectSpell = assert(loadstring(selectSource))
-setfenv(selectSpell, { self = flyout })
+local function secureSnippet(source)
+    return setfenv(assert(loadstring(source)), { self = flyout })
+end
+local selectSpell = secureSnippet(selectSource)
+local confirmChoice = secureSnippet(confirmSource)
+local updateJudgement = secureSnippet(assert(main:match('SetAttribute%("updateJudgement", %[%[(.-)%]%]')))
+local attributes = { selectSpell = selectSpell, updateJudgement = updateJudgement }
+function flyout:RunAttribute(attribute, ...)
+    return assert(attributes[attribute])(...)
+end
+function flyout:CallMethod(method, spell)
+    assert(method == "SaveFlyoutSelection")
+    self.savedSelection = spell
+end
+function flyout:Hide()
+    self.hidden = true
+end
+flyout.choice1 = fakeFrame()
 selectSpell(3599)
 assert(flyout.button.spell1 == 3599 and flyout.keyButton.spell == 3599)
 selectSpell(nil)
-assert(flyout.button.spell1 == 3599 and flyout.keyButton.spell == 3599)
+assert(flyout.button.spell1 == 3599 and flyout.keyButton.spell == 3599 and flyout.savedSelection == nil)
+flyout.choice1.totemSpell = 3599
+confirmChoice(1)
+assert(flyout.savedSelection == 3599 and flyout.hidden)
 flyout.isJudgementPicker = true
-function flyout:CallMethod(method, spell)
-    assert(method == "SaveSelectedSeal")
-    self.savedSeal = spell
-end
-local updateJudgement = assert(loadstring(assert(main:match('SetAttribute%("updateJudgement", %[%[(.-)%]%]'))))
-setfenv(updateJudgement, { self = flyout })
-function flyout:RunAttribute(attribute, ...)
-    assert(attribute == "updateJudgement")
-    return updateJudgement(...)
-end
 flyout.judgementSpell = 20271
 flyout["sealName-20154"] = "Seal of Righteousness"
 flyout["sealName-20164"] = "Seal of Justice"
@@ -82,15 +92,19 @@ local function checkJudgementSpell(spell)
 end
 flyout["state-judgementcombat"] = "peace"
 flyout.activeSeal = false
-selectSpell(20154)
-assert(flyout.selectedSeal == 20154)
+flyout.choice1.totemSpell = 20154
+confirmChoice(1)
+assert(flyout.selectedSeal == 20154 and flyout.savedSelection == 20154)
 checkJudgementSpell(20154)
 flyout.activeSeal = "Seal of Righteousness"
 updateJudgement("peace")
 checkJudgementSpell(20271)
 flyout["state-judgementcombat"] = "fighting"
 selectSpell(20164)
-assert(flyout.selectedSeal == 20164 and flyout.savedSeal == 20164)
+assert(flyout.selectedSeal == 20164 and flyout.savedSelection == 20154)
+flyout.choice1.totemSpell = 20164
+confirmChoice(1)
+assert(flyout.selectedSeal == 20164 and flyout.savedSelection == 20164)
 checkJudgementSpell(20271)
 updateJudgement("peace")
 checkJudgementSpell(20164)
