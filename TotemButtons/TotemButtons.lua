@@ -196,7 +196,23 @@ do
         end
     end
 
-    function addon.FitCooldownSwipe(cooldown, icon, circleMask, nativeCooldown)
+    local function ApplySwipeBounds(cooldown, target, circleMask, insetX, insetY, leftAdjustment)
+        local old = bounds[cooldown]
+        if not old or old.icon ~= target or old.x ~= insetX or old.y ~= insetY
+            or old.left ~= leftAdjustment then
+            cooldown:ClearAllPoints()
+            if insetX ~= 0 or insetY ~= 0 then
+                cooldown:SetPoint("TOPLEFT", target, "TOPLEFT", insetX + leftAdjustment, -insetY)
+                cooldown:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", -insetX, insetY)
+            else
+                cooldown:SetAllPoints(target)
+            end
+            bounds[cooldown] = { icon = target, x = insetX, y = insetY, left = leftAdjustment }
+        end
+        addon.ApplyCooldownSwipeShape(cooldown, circleMask)
+    end
+
+    function addon.FitCooldownSwipe(cooldown, icon, circleMask, nativeCooldown, gcd)
         local insetX, insetY = 0, 0
         if circleMask then
             local width, height = icon:GetSize()
@@ -219,19 +235,8 @@ do
                 leftAdjustment = -width * 0.025
             end
         end
-        local old = bounds[cooldown]
-        if not old or old.icon ~= target or old.x ~= insetX or old.y ~= insetY
-            or old.left ~= leftAdjustment then
-            cooldown:ClearAllPoints()
-            if insetX ~= 0 or insetY ~= 0 then
-                cooldown:SetPoint("TOPLEFT", target, "TOPLEFT", insetX + leftAdjustment, -insetY)
-                cooldown:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", -insetX, insetY)
-            else
-                cooldown:SetAllPoints(target)
-            end
-            bounds[cooldown] = { icon = target, x = insetX, y = insetY, left = leftAdjustment }
-        end
-        addon.ApplyCooldownSwipeShape(cooldown, circleMask)
+        ApplySwipeBounds(cooldown, target, circleMask, insetX, insetY, leftAdjustment)
+        if gcd then ApplySwipeBounds(gcd, target, circleMask, insetX, insetY, leftAdjustment) end
     end
 end
 
@@ -2490,8 +2495,7 @@ local function FitSlotArtwork(state, host)
     end
     local circleMask = circle and mask or nil
     local nativeCooldown = host.cooldown or host.Cooldown
-    addon.FitCooldownSwipe(cooldown, icon, circleMask, nativeCooldown)
-    addon.FitCooldownSwipe(state.gcd, icon, circleMask, nativeCooldown)
+    addon.FitCooldownSwipe(cooldown, icon, circleMask, nativeCooldown, state.gcd)
     local countdownText = cooldown.GetCountdownFontString and cooldown:GetCountdownFontString()
     if countdownText then
         countdownText:ClearAllPoints()

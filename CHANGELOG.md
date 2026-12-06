@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.73
+
+- Calculate spell and global cooldown swipe bounds once per layout pass for each slot.
+
 ## 0.2.72
 
 - Fit the left edge of the rounded square swipe to the visible icon opening.

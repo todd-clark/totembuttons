@@ -141,8 +141,7 @@ function addon.CreateCrossbar(deps)
         art.slotMask = mask
         art.circularSweep = circleMask ~= nil
         local nativeCooldown = button.cooldown or button.Cooldown
-        addon.FitCooldownSwipe(art.cooldown, art.icon, circleMask, nativeCooldown)
-        addon.FitCooldownSwipe(art.gcd, art.icon, circleMask, nativeCooldown)
+        addon.FitCooldownSwipe(art.cooldown, art.icon, circleMask, nativeCooldown, art.gcd)
         local width, height = button:GetSize()
         local x, y = art.icon:GetCenter()
         if not Readable(x) then x = nil end
@@ -255,10 +254,9 @@ function addon.CreateCrossbar(deps)
                     if button.CircleMask then icon:AddMaskTexture(button.CircleMask) end
                     if button.SquareMask then icon:AddMaskTexture(button.SquareMask) end
                     local cooldown = addon.CreateCooldownSweep(button)
-                    addon.FitCooldownSwipe(cooldown, icon)
                     cooldown:Hide()
                     local gcd = addon.CreateCooldownSweep(button, true)
-                    addon.FitCooldownSwipe(gcd, icon)
+                    addon.FitCooldownSwipe(cooldown, icon, nil, nil, gcd)
                     gcd:Hide()
                     local art = { host = button, icon = icon, cooldown = cooldown, gcd = gcd }
                     crossbarButtons[button] = art
