@@ -263,7 +263,7 @@ function addon.BuildSettings(deps)
         reminderAnchor = nonBuffCheck
     end
     AddCheck("showGatheringTrackingOnButtons", "Gathering tracking",
-        "Out of combat, shows Find Herbs or Find Minerals on your buttons when neither tracker is active.",
+        "Out of combat, reminds you to track Minerals or Herbs. Dwarves also get a separate Find Treasure reminder.",
         reminderAnchor, -4, addon.RefreshGatheringReminder, -24)
 
     local function UpdateCountdownOptions()

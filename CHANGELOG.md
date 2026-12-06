@@ -1,5 +1,93 @@
 # Changelog
 
+## 0.2.72
+
+- Fit the left edge of the rounded square swipe to the visible icon opening.
+
+## 0.2.71
+
+- Fit the padded rounded swipe to the square slot by expanding it evenly from the native cooldown center.
+
+## 0.2.70
+
+- Restore Blizzard’s rounded square swipe artwork for comparison at the existing bounds and draw order.
+
+## 0.2.69
+
+- Restore cooldown draw order so the Stormstrike global cooldown sweep stays visible.
+
+## 0.2.68
+
+- Match native frame levels for square cooldowns on buttons without separate aura overlays.
+
+## 0.2.67
+
+- Restore default square cooldown swipe artwork on native slot bounds.
+
+## 0.2.66
+
+- Use the host slot’s native square cooldown bounds on action bars and the crossbar.
+
+## 0.2.65
+
+- Anchor square cooldown sweeps directly to all four icon edges.
+
+## 0.2.64
+
+- Keep square cooldown swipes clear of the right and bottom icon borders.
+
+## 0.2.63
+
+- Fit the rounded-square cooldown swipe to the full icon without the previous inset.
+
+## 0.2.62
+
+- Round square cooldown-swipe corners with Blizzard’s shipped swipe texture.
+
+## 0.2.61
+
+- Match native square cooldown bounds and fit round sweeps inside the visible icon trim.
+
+## 0.2.60
+
+- Keep cooldown sweeps inside the action-slot border while retaining their full-size artwork.
+
+## 0.2.59
+
+- Draw full-size square and round cooldown sweeps using swipe art independent from the action-slot masks.
+
+## 0.2.58
+
+- Account for the transparent edge of Ellesmere’s round button mask in Totem Buttons cooldown sweeps.
+
+## 0.2.57
+
+- Match cooldown sweeps to the displayed icon on action bars and the gamepad crossbar, including active shield timers.
+
+## 0.2.56
+
+- Remind dwarves to enable Find Treasure even while Find Minerals or Find Herbs is active.
+
+## 0.2.55
+
+- Add Find Treasure to the out-of-combat tracking reminder for dwarves.
+
+## 0.2.54
+
+- Restore the active-effect sweep shading on regular and gamepad bars while retaining the shared sweep renderer.
+
+## 0.2.53
+
+- Use the same sweep direction, opacity, and styling for timed effects, spell cooldowns, and the global cooldown on regular and gamepad bars.
+
+## 0.2.52
+
+- Share cooldown sweep shaping across native aura, spell, and global cooldown widgets on regular and gamepad bars.
+
+## 0.2.51
+
+- Apply the slot shape to native aura countdown sweeps, including the Paladin seal timer on round action bars.
+
 ## 0.2.50
 
 - Give the Judgement button Blizzard’s low-mana blue tint priority over inactive gray, with a mana cost check when spell usability is inconclusive.

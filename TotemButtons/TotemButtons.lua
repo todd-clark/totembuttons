@@ -178,6 +178,77 @@ auraOpacityFrame:SetScript("OnUpdate", function()
     end
 end)
 
+-- The native swipe uses its texture's own alpha. Slot masks can be padded
+-- or atlas regions, so do not use them as swipe art on Ellesmere buttons.
+do
+    local fullCircle = [[Interface\AddOns\EllesmereUI\media\rounded\circle-48.tga]]
+    local swipes = setmetatable({}, { __mode = "k" })
+    local bounds = setmetatable({}, { __mode = "k" })
+
+    function addon.ApplyCooldownSwipeShape(cooldown, circleMask)
+        local texture = [[Interface\HUD\UI-HUD-CoolDownManager-Icon-Swipe]]
+        if circleMask then
+            texture = EllesmereUI and fullCircle or circleMask:GetTexture()
+        end
+        if not Readable(texture) or not texture or swipes[cooldown] == texture then return end
+        if pcall(cooldown.SetSwipeTexture, cooldown, texture, 0, 0, 0, 0.65) then
+            swipes[cooldown] = texture
+        end
+    end
+
+    function addon.FitCooldownSwipe(cooldown, icon, circleMask, nativeCooldown)
+        local insetX, insetY = 0, 0
+        if circleMask then
+            local width, height = icon:GetSize()
+            if not Readable(width) or not Readable(height) then return end
+            -- Ellesmere's rounded icon opens across the central 104 of 128 texels.
+            local margin = EllesmereUI and 12 / 128 or 3 / 45
+            insetX, insetY = width * margin, height * margin
+        end
+        local target = icon
+        local leftAdjustment = 0
+        if not circleMask and nativeCooldown and not nativeCooldown:IsForbidden() then
+            target = nativeCooldown
+            local width, height = target:GetSize()
+            if Readable(width) and Readable(height) and width and height
+                and width > 0 and height > 0 then
+                -- The Blizzard rounded swipe showed about 1–2px of extra
+                -- padding per edge on a 43px native sweep. Expand from center.
+                insetX, insetY = -width * 0.04, -height * 0.04
+                -- The measured left edge still fell short by one pixel.
+                leftAdjustment = -width * 0.025
+            end
+        end
+        local old = bounds[cooldown]
+        if not old or old.icon ~= target or old.x ~= insetX or old.y ~= insetY
+            or old.left ~= leftAdjustment then
+            cooldown:ClearAllPoints()
+            if insetX ~= 0 or insetY ~= 0 then
+                cooldown:SetPoint("TOPLEFT", target, "TOPLEFT", insetX + leftAdjustment, -insetY)
+                cooldown:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", -insetX, insetY)
+            else
+                cooldown:SetAllPoints(target)
+            end
+            bounds[cooldown] = { icon = target, x = insetX, y = insetY, left = leftAdjustment }
+        end
+        addon.ApplyCooldownSwipeShape(cooldown, circleMask)
+    end
+end
+
+function addon.CreateCooldownSweep(parent, hideNumbers, reverse)
+    local cooldown = CreateFrame("Cooldown", nil, parent, "CooldownFrameTemplate")
+    cooldown:SetDrawSwipe(true)
+    cooldown:SetDrawEdge(false)
+    cooldown:SetDrawBling(false)
+    cooldown:SetReverse(reverse == true)
+    cooldown:SetSwipeColor(0, 0, 0, 0.65)
+    if hideNumbers then
+        cooldown:SetHideCountdownNumbers(true)
+        cooldown.noCooldownCount = true
+    end
+    return cooldown
+end
+
 function addon.FitTimedAuraIconMask(art, mask, circle)
     if circle then
         if not art.circleMask then
@@ -189,6 +260,9 @@ function addon.FitTimedAuraIconMask(art, mask, circle)
             art.circleMask = ownedMask
         end
         mask = art.circleMask
+    end
+    if art.cooldown then
+        addon.FitCooldownSwipe(art.cooldown, art.icon, circle and mask or nil)
     end
     if art.mask == mask then return end
     if art.mask then art.icon:RemoveMaskTexture(art.mask) end
@@ -249,18 +323,14 @@ local function CreateTimedAuraLayer(state, baseSpell, buffIDs)
             local art = { button = button, icon = icon }
             local slotArt = state.crossbarArt or state
             local mask = slotArt.slotMask
-            addon.FitTimedAuraIconMask(art, mask, mask and mask == slotArt.circleSlotMask)
-            layer.buttons[#layer.buttons + 1] = art
             if not buffIDs then
-                local cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
-                cooldown:SetAllPoints(icon)
-                cooldown:SetReverse(true)
-                cooldown:SetDrawEdge(false)
-                cooldown:SetDrawBling(false)
-                cooldown:SetDrawSwipe(state.kind ~= "shield")
+                local cooldown = addon.CreateCooldownSweep(button, nil, true)
                 button:SetDurationCooldown(cooldown)
                 art.cooldown = cooldown
             end
+            addon.FitTimedAuraIconMask(art, mask, mask
+                and (mask == slotArt.circleSlotMask or slotArt.circularSweep))
+            layer.buttons[#layer.buttons + 1] = art
         end,
     })
     container:SetUnit("player")
@@ -381,7 +451,8 @@ local function UpdateTimedAuraArtwork(state, barMoved)
                                 auraButton.icon:SetSize(width, height)
                                 auraButton.width, auraButton.height = width, height
                             end
-                            addon.FitTimedAuraIconMask(auraButton, slotMask, slotMask and slotMask == art.circleSlotMask)
+                            addon.FitTimedAuraIconMask(auraButton, slotMask, slotMask
+                                and (slotMask == art.circleSlotMask or art.circularSweep))
                             if resized or auraButton.artRevision ~= state.auraArtRevision then
                                 auraButton.icon:SetTexCoord(art.icon:GetTexCoord())
                                 auraButton.artRevision = state.auraArtRevision
@@ -487,16 +558,14 @@ local function PaintButtonTint(state, effect)
     art.buttonTint = color
 end
 
-local function CreateGlobalCooldown(button)
-    local cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
-    cooldown:SetAllPoints()
-    cooldown:SetDrawSwipe(true)
-    cooldown:SetDrawEdge(false)
-    cooldown:SetDrawBling(false)
-    cooldown:SetHideCountdownNumbers(true)
-    cooldown.noCooldownCount = true
-    cooldown:SetSwipeColor(0, 0, 0, 0.65)
-    return cooldown
+local function SetCooldownSweepTime(cooldown, timer, start, duration, rate)
+    if timer and cooldown.SetCooldownFromDurationObject then
+        cooldown:SetCooldownFromDurationObject(timer)
+    elseif start then
+        cooldown:SetCooldown(start, duration, rate or 1)
+    else
+        cooldown:Clear()
+    end
 end
 
 -- Forever exposes the GCD through the Classic reference spell.
@@ -527,13 +596,7 @@ local function PaintGlobalCooldown(art, spell)
     end
     if art.gcdSample == gcdRevision then return end
     art.gcdSample = gcdRevision
-    if gcdTimer and cooldown.SetCooldownFromDurationObject then
-        cooldown:SetCooldownFromDurationObject(gcdTimer)
-    elseif gcdStart then
-        cooldown:SetCooldown(gcdStart, gcdDuration, gcdRate or 1)
-    else
-        cooldown:Clear()
-    end
+    SetCooldownSweepTime(cooldown, gcdTimer, gcdStart, gcdDuration, gcdRate)
 end
 
 local function ReadSpellCooldown(spell, cooldown)
@@ -685,13 +748,7 @@ local function PaintSelection(state)
     art.showingSpellCooldown = showingSpellCooldown
     art.paintingCooldown = true
     cooldown:SetReverse(not showingSpellCooldown)
-    if timer and cooldown.SetCooldownFromDurationObject then
-        cooldown:SetCooldownFromDurationObject(timer)
-    elseif start then
-        cooldown:SetCooldown(start, duration, rate or 1)
-    else
-        cooldown:Clear()
-    end
+    SetCooldownSweepTime(cooldown, timer, start, duration, rate)
     art.paintingCooldown = false
 end
 
@@ -1943,16 +2000,14 @@ local function Build(state)
         if not button:IsShown() then RestoreMacroIcon(state) end
         RestoreMacroLabel(state)
     end)
-    local cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
+    local cooldown = addon.CreateCooldownSweep(button)
     state.cooldown = cooldown
-    state.gcd = CreateGlobalCooldown(button)
+    state.gcd = addon.CreateCooldownSweep(button, true)
+    state.gcd:SetAllPoints()
     button:HookScript("OnSizeChanged", function(_, width, height)
         if state.host then UpdateCountdownFont(state, width, height) end
     end)
     cooldown:SetAllPoints()
-    cooldown:SetDrawEdge(false)
-    cooldown:SetDrawBling(false)
-    cooldown:SetReverse(true)
     cooldown:HookScript("OnCooldownDone", function()
         if state.paintingCooldown then return end
         if UsesTimedAura(state) then
@@ -2433,15 +2488,10 @@ local function FitSlotArtwork(state, host)
     if UsesTimedAura(state) then
         state.auraArtRevision = (state.auraArtRevision or 0) + 1
     end
-    -- The host icon can extend beyond the slot. Size the timer independently
-    -- and give its radial swipe the same silhouette as the host mask.
-    cooldown:ClearAllPoints()
-    local bounds = mask or host
-    local inset = mask and 0 or 1
-    cooldown:SetPoint("TOPLEFT", bounds, "TOPLEFT", inset, -inset)
-    cooldown:SetPoint("BOTTOMRIGHT", bounds, "BOTTOMRIGHT", -inset, inset)
-    state.gcd:ClearAllPoints()
-    state.gcd:SetAllPoints(cooldown)
+    local circleMask = circle and mask or nil
+    local nativeCooldown = host.cooldown or host.Cooldown
+    addon.FitCooldownSwipe(cooldown, icon, circleMask, nativeCooldown)
+    addon.FitCooldownSwipe(state.gcd, icon, circleMask, nativeCooldown)
     local countdownText = cooldown.GetCountdownFontString and cooldown:GetCountdownFontString()
     if countdownText then
         countdownText:ClearAllPoints()
@@ -2449,13 +2499,6 @@ local function FitSlotArtwork(state, host)
         countdownText:SetJustifyH("CENTER")
         countdownText:SetJustifyV("MIDDLE")
     end
-    local swipeTexture = mask and mask:GetTexture() or ""
-    if swipeTexture ~= state.swipeTexture then
-        cooldown:SetSwipeTexture(swipeTexture)
-        state.gcd:SetSwipeTexture(swipeTexture)
-        state.swipeTexture = swipeTexture
-    end
-
     if mask == state.slotMask then return end
     for _, region in ipairs({icon, cooldown, state.gcd}) do
         if state.slotMask and region.RemoveMaskTexture then
@@ -2564,7 +2607,6 @@ RefreshCrossbarSlots = addon.CreateCrossbar({
     UpdateTimer = UpdateTimer,
     UpdateTimedAuraArtwork = UpdateTimedAuraArtwork,
     RaiseAuraLayerCooldown = RaiseAuraLayerCooldown,
-    CreateGlobalCooldown = CreateGlobalCooldown,
     HideMacroLabel = HideMacroLabel,
     RestoreMacroLabel = RestoreMacroLabel,
 })

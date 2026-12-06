@@ -135,17 +135,14 @@ function addon.CreateCrossbar(deps)
         end
         deps.HideMacroLabel(art)
         state.crossbarArt = art
-        local mask = button.CircleMask and button.CircleMask:IsShown() and button.CircleMask or button.SquareMask
+        local circleMask = button.CircleMask and button.CircleMask:IsShown() and button.CircleMask or nil
+        local mask = circleMask or button.SquareMask
         local changedMask = art.slotMask ~= mask
-        if changedMask then
-            art.slotMask = mask
-            local bounds = mask or button.icon
-            art.cooldown:SetAllPoints(bounds)
-            local swipe = mask and mask:GetTexture() or ""
-            art.cooldown:SetSwipeTexture(swipe)
-            art.gcd:SetAllPoints(bounds)
-            art.gcd:SetSwipeTexture(swipe)
-        end
+        art.slotMask = mask
+        art.circularSweep = circleMask ~= nil
+        local nativeCooldown = button.cooldown or button.Cooldown
+        addon.FitCooldownSwipe(art.cooldown, art.icon, circleMask, nativeCooldown)
+        addon.FitCooldownSwipe(art.gcd, art.icon, circleMask, nativeCooldown)
         local width, height = button:GetSize()
         local x, y = art.icon:GetCenter()
         if not Readable(x) then x = nil end
@@ -257,13 +254,11 @@ function addon.CreateCrossbar(deps)
                     -- Blizzard toggles the active mask when the bar changes shape.
                     if button.CircleMask then icon:AddMaskTexture(button.CircleMask) end
                     if button.SquareMask then icon:AddMaskTexture(button.SquareMask) end
-                    local cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
-                    cooldown:SetAllPoints(nativeIcon)
-                    cooldown:SetDrawEdge(false)
-                    cooldown:SetDrawBling(false)
+                    local cooldown = addon.CreateCooldownSweep(button)
+                    addon.FitCooldownSwipe(cooldown, icon)
                     cooldown:Hide()
-                    local gcd = deps.CreateGlobalCooldown(button)
-                    gcd:SetAllPoints(nativeIcon)
+                    local gcd = addon.CreateCooldownSweep(button, true)
+                    addon.FitCooldownSwipe(gcd, icon)
                     gcd:Hide()
                     local art = { host = button, icon = icon, cooldown = cooldown, gcd = gcd }
                     crossbarButtons[button] = art

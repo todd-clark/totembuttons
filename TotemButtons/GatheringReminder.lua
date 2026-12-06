@@ -1,6 +1,9 @@
 local _, addon = ...
 
 function addon.StartGatheringReminder()
+    local _, race = UnitRace("player")
+    local priority = { [2580] = 1, [2383] = 2 }
+    local treasure = 2481
     local status = CreateFrame("Frame", nil, nil, "SecureHandlerBaseTemplate")
     addon.gatheringStatus = status
 
@@ -8,16 +11,27 @@ function addon.StartGatheringReminder()
         if InCombatLockdown() then return end
         local spell
         if TotemButtonsDB and TotemButtonsDB.showGatheringTrackingOnButtons ~= false then
+            local gatheringActive, treasureActive
             for index = 1, C_Minimap.GetNumTrackingTypes() do
                 local info = C_Minimap.GetTrackingInfo(index)
-                if info and (info.spellID == 2383 or info.spellID == 2580) then
-                    if info.active then
-                        spell = nil
+                local id = info and info.spellID
+                local active = info and info.active
+                if issecretvalue and (issecretvalue(id) or issecretvalue(active)) then
+                    if issecretvalue(active) or active then
+                        gatheringActive, treasureActive = true, true
                         break
                     end
-                    -- Prefer minerals when both options are available.
-                    if not spell or info.spellID == 2580 then spell = info.spellID end
+                elseif id == treasure then
+                    treasureActive = active
+                elseif priority[id] then
+                    if active then gatheringActive = true end
+                    if not spell or priority[id] < priority[spell] then spell = id end
                 end
+            end
+            if gatheringActive then spell = nil end
+            if not spell and race == "Dwarf" and not treasureActive
+                and C_SpellBook.IsSpellKnown(treasure) then
+                spell = treasure
             end
         end
         if status:GetAttribute("spell") ~= spell then
