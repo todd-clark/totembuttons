@@ -1,5 +1,70 @@
 # Changelog
 
+## 0.2.89
+
+- Restore motion on both proc bolts after verifying their alternating colors.
+
+## 0.2.88
+
+- Temporarily freeze both proc bolts along the top edge for segment color inspection.
+
+## 0.2.87
+
+- Alternate colored and white segments in the Stormstrike and Maelstrom lightning bolts.
+
+## 0.2.86
+
+- Share the same proc indicator renderer between Stormstrike and Maelstrom Weapon.
+
+## 0.2.85
+
+- Move the combat Maelstrom bolt from an addon-owned frame while Blizzard controls its five-stack visibility.
+
+## 0.2.84
+
+- Animate the combat Maelstrom bolt with a native looping path while retaining the five-stack glow.
+
+## 0.2.83
+
+- Restore the static yellow Maelstrom glow for the native combat display.
+
+## 0.2.82
+
+- Attach the animated yellow lightning to the native five-stack Maelstrom glow.
+
+## 0.2.81
+
+- Use the native five-stack bar to show the existing yellow Maelstrom artwork.
+
+## 0.2.80
+
+- Use readable Maelstrom Weapon counts in combat and keep the native glow as a fallback.
+
+## 0.2.79
+
+- Keep the native Maelstrom aura display active before combat and retain the last readable button position.
+- Add `/totembuttons maelstrom` to report native glow setup and visibility.
+
+## 0.2.78
+
+- Give the Maelstrom Weapon indicator a golden-yellow glow.
+
+## 0.2.77
+
+- Use Blizzard’s native five-stack aura display to glow on Lightning Bolt in combat.
+
+## 0.2.76
+
+- Follow Blizzard’s Lightning Bolt proc overlay when combat hides the Maelstrom Weapon stack count.
+
+## 0.2.75
+
+- Use a shorter macro name for the Lightning Bolt button so it can be placed on the action bar.
+
+## 0.2.74
+
+- Add a Lightning Bolt button that shares Stormstrike’s animated proc indicator and lights up at five Maelstrom Weapon stacks.
+
 ## 0.2.73
 
 - Calculate spell and global cooldown swipe bounds once per layout pass for each slot.

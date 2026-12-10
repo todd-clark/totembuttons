@@ -113,8 +113,8 @@ function addon.CreateCrossbar(deps)
         local art = crossbarButtons[button]
         local previous = art.state
         if previous ~= state then
-            if previous and previous.kind == "stormstrike" and addon.PaintStormstrikeReset then
-                addon.PaintStormstrikeReset(art, button, false)
+            if previous and addon.PaintButtonProc then
+                addon.PaintButtonProc(art, button, previous.spells[1], false)
             end
             art.state = state
             art.alternateSpell = nil

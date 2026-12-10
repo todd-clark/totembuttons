@@ -111,6 +111,7 @@ function addon.BuildSettings(deps)
         air = "Right-click to dismiss a totem. While Sentry Totem is active, use the button out of combat to switch views.",
         nova = "Use the modifier and click or press the keybind to drop Magma Totem. On gamepad, hold the button until its icon changes, then release.",
         stormstrike = "Starts autoattack against your target and casts Stormstrike.",
+        lightningbolt = "Casts your highest known rank and glows at five Maelstrom Weapon stacks.",
         stances = "Press to cycle through learned stances. Open the flyout to pick a stance directly.",
         battleshout = "Casts your highest known rank and shows the remaining duration of Battle Shout.",
         judgement = "Choose a seal in the flyout. Out of combat, the button applies that seal if needed. With the chosen seal active or in combat, it casts Judgement.",
@@ -133,20 +134,22 @@ function addon.BuildSettings(deps)
         local label = button:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         label:SetPoint("TOP", button, "BOTTOM", 0, -4)
         label:SetText(state.label)
-        local detail = buttonDetails[state.kind or state.key]
+        local detail = buttonDetails[state.key] or buttonDetails[state.kind]
         if not detail and state.slot then detail = "Right-click to dismiss an active totem." end
         local placement = "Click or drag to add to a bar. Use the icon again to add another copy."
         AddTooltip(button, state.label, detail and (placement .. "\n\n" .. detail) or placement)
     end
 
     local lastButtonRow = buttonRow
+    local columns = #elements > 8 and 5 or 4
     for index, state in ipairs(elements) do
-        if index == 5 then
+        local column = (index - 1) % columns + 1
+        if column == 1 and index > 1 then
             lastButtonRow = CreateFrame("Frame", nil, panel)
             lastButtonRow:SetPoint("TOPLEFT", buttonRow, "BOTTOMLEFT", 0, -4)
             lastButtonRow:SetSize(1, 55)
         end
-        AddButton(state, lastButtonRow, (index - 1) % 4 + 1)
+        AddButton(state, lastButtonRow, column)
     end
 
     local appearanceAnchor = lastButtonRow

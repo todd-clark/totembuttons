@@ -30,7 +30,7 @@ assert(main and #sources == 6, "Incomplete addon load list")
 local addon = {}
 for index = 1, #sources - 1 do sources[index].chunk("TotemButtons", addon) end
 assert(addon.BuildSettings and addon.CreateCrossbar)
-assert(addon.StartGatheringReminder and addon.StartStormstrikeReset)
+assert(addon.StartGatheringReminder and addon.StartSpellProcs)
 assert(addon.WithFlyoutModifier("ALT-1", "CTRL") == "ALT-CTRL-1")
 assert(addon.WithFlyoutModifier("CTRL-1", "CTRL") == nil)
 assert(addon.WithFlyoutModifier("PAD1", "SHIFT") == nil)

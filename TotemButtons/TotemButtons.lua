@@ -17,6 +17,7 @@ local elements = isShaman and {
     { key = "shields", label = "Shields", spells = {324, 408510}, kind = "shield" },
     { key = "nova", label = "Fire Nova", spells = {408341}, kind = "nova" },
     { key = "stormstrike", label = "Stormstrike", spells = {17364}, kind = "stormstrike" },
+    { key = "lightningbolt", label = "Lightning Bolt", macroLabel = "Bolt", spells = {403}, kind = "spell" },
 } or isPaladin and {
     { key = "auras", label = "Auras", spells = {465, 7294, 19746, 19876, 19888, 19891, 20218}, kind = "aura" },
     { key = "seals", label = "Seals", spells = paladinSeals, kind = "seal" },
@@ -27,6 +28,14 @@ local elements = isShaman and {
     { key = "stances", label = "Stances", spells = {2457, 71, 2458}, kind = "stance" },
     { key = "battleshout", label = "Battle Shout", spells = {6673}, kind = "buff" },
 } or {}
+
+local function IsDirectSpell(state)
+    return state.kind == "stormstrike" or state.kind == "spell"
+end
+
+local function TracksSpellCooldown(state)
+    return state.slot or state.kind == "nova" or state.kind == "judgement" or IsDirectSpell(state)
+end
 
 local function UsesTimedAura(state)
     return state.kind == "shield" or state.kind == "seal" or state.kind == "buff"
@@ -275,21 +284,29 @@ function addon.FitTimedAuraIconMask(art, mask, circle)
     art.mask = mask
 end
 
-local function CreateTimedAuraLayer(state, baseSpell, buffIDs)
+local function CreateDetachedAuraHost()
     -- Keep native aura frames off the secure action bar's parent and anchor chain.
     local host = CreateFrame("Frame", nil, UIParent)
     host:Hide()
-    host:SetSize(shieldAuraSize, shieldAuraSize)
     host:EnableMouse(false)
     -- The separate host does not inherit fades from the slot or its bar.
     host:SetScript("OnShow", function(self)
+        local state = self.auraState
         shownAuraLayers[self] = state
+        SetAuraLayerOpacity(self, AuraLayerOpacity(state, UIParent:GetEffectiveAlpha()))
         auraOpacityFrame:Show()
     end)
     host:SetScript("OnHide", function(self)
         shownAuraLayers[self] = nil
         if not next(shownAuraLayers) then auraOpacityFrame:Hide() end
     end)
+    return host
+end
+
+local function CreateTimedAuraLayer(state, baseSpell, buffIDs)
+    local host = CreateDetachedAuraHost()
+    host.auraState = state
+    host:SetSize(shieldAuraSize, shieldAuraSize)
     local content = CreateFrame("Frame", nil, host)
     content:SetPoint("CENTER", host, "CENTER")
     content:SetSize(shieldAuraSize, shieldAuraSize)
@@ -548,7 +565,7 @@ local function PaintButtonTint(state, effect)
     local color = not GatheringSpell() and (tint and "range" or (lowPower and "mana" or "normal")) or "normal"
     if state.kind == "judgement" then
         art.icon:SetDesaturated(color == "normal" and art.judgementInactive == true)
-    elseif state.kind ~= "aura" and state.kind ~= "stance" and state.kind ~= "stormstrike" and state.kind ~= "nova" then
+    elseif state.kind ~= "aura" and state.kind ~= "stance" and not IsDirectSpell(state) and state.kind ~= "nova" then
         art.icon:SetDesaturated(color == "normal" and not effect and not GatheringSpell()
             and TotemButtonsDB.greyInactive ~= false)
     end
@@ -712,7 +729,7 @@ local function PaintSelection(state)
         local nativeSealDisplay = UpdateTimedAuraArtwork(state)
         art.judgementInactive = TotemButtonsDB.greyInactive ~= false and showingJudgement
             and (nativeSealDisplay or not activeJudgementSeal)
-    elseif state.kind == "stormstrike" then
+    elseif IsDirectSpell(state) then
         art.icon:SetDesaturated(false)
     end
     if state.slot and art.host then UpdateTimedAuraArtwork(state) end
@@ -725,9 +742,9 @@ local function PaintSelection(state)
         end
     end
     if gathering then art.icon:SetDesaturated(false) end
-    if state.kind == "stormstrike" and addon.PaintStormstrikeReset then
-        addon.PaintStormstrikeReset(art, state.crossbarArt and art.host or state.button,
-            not gathering and (state.host or state.crossbarArt) ~= nil)
+    if IsDirectSpell(state) and addon.PaintButtonProc then
+        addon.PaintButtonProc(art, state.crossbarArt and art.host or state.button, state.spells[1],
+            selected ~= nil and not gathering and (state.host or state.crossbarArt) ~= nil, state)
     end
     PaintGlobalCooldown(art, not showingJudgement and selected)
     local cooldown = art.cooldown
@@ -739,8 +756,7 @@ local function PaintSelection(state)
     local start, duration, rate, timer
     if effect and not gathering then
         start, duration, timer = effect.start, effect.duration, effect.timer
-    elseif not gathering and selected and (state.slot or state.kind == "nova"
-        or state.kind == "judgement" or state.kind == "stormstrike") then
+    elseif not gathering and selected and TracksSpellCooldown(state) then
         start, duration, rate, timer = ReadSpellCooldown(selected, cooldown)
     end
     local showingSpellCooldown = not effect and (start ~= nil or timer ~= nil)
@@ -1306,7 +1322,7 @@ local function NotePlayerCast(spellID)
     local name = C_Spell.GetSpellName(spellID)
     if not name then return end
     for _, element in ipairs(elements) do
-        if element.kind ~= "nova" and element.kind ~= "stormstrike" then
+        if element.kind ~= "nova" and not IsDirectSpell(element) then
             for _, baseID in ipairs(element.spells) do
                 if name == C_Spell.GetSpellName(baseID) then
                     local slot, kind = element.slot, element.kind
@@ -1430,7 +1446,7 @@ local function CreateButtonHighlight(button, color)
 end
 
 if isShaman then
-    addon.StartStormstrikeReset(Readable, CreateButtonHighlight)
+    addon.StartSpellProcs(Readable, CreateButtonHighlight, CreateDetachedAuraHost, ReadShieldAPI)
 end
 
 local function HostKeys(host)
@@ -2587,8 +2603,8 @@ local function BindingModeActive()
 end
 
 local function Detach(state)
-    if state.kind == "stormstrike" and addon.PaintStormstrikeReset then
-        addon.PaintStormstrikeReset(state, state.button, false)
+    if IsDirectSpell(state) and addon.PaintButtonProc then
+        addon.PaintButtonProc(state, state.button, state.spells[1], false)
     end
     hosts[state.host]:SetAttribute("slot", nil)
     state.button:Hide()
@@ -2725,14 +2741,16 @@ local function PickUpButton(state, newCopy)
     end
     if GetCursorInfo() then return end
     local byButton, names = ScanButtonMacros()
-    local key, name = state.key, "TB " .. state.label
+    local macroName = "TB " .. (state.macroLabel or state.label)
+    local key, name = state.key, macroName
     -- Crossbar selections belong to the slot, so placements can share a macro.
     newCopy = newCopy or (state.onBar and not addon.IsGamepadUIEnabled())
     if newCopy then
         local copy = 2
         repeat
             key = state.key .. "-" .. copy
-            name = "TB " .. state.label .. " " .. copy
+            local suffix = " " .. copy
+            name = macroName:sub(1, 16 - #suffix) .. suffix
             copy = copy + 1
         until not byButton[key] and not names[name:lower()]
     end
@@ -2996,6 +3014,9 @@ events:SetScript("OnEvent", function(_, event, slot, action, spellID)
                     if state.host and not state.crossbarArt and state.nativeAuraLayers then
                         UpdateTimedAuraArtwork(state, true)
                     end
+                    if state.host and not state.crossbarArt and addon.PositionMaelstromGlow then
+                        addon.PositionMaelstromGlow(state)
+                    end
                 end
             end)
         end, events)
@@ -3041,7 +3062,7 @@ events:SetScript("OnEvent", function(_, event, slot, action, spellID)
         gcdDirty = true
         for _, state in ipairs(states) do
             if state.host or state.crossbarArt then
-                if state.slot or state.kind == "nova" or state.kind == "judgement" or state.kind == "stormstrike" then
+                if TracksSpellCooldown(state) then
                     PaintSelection(state)
                 else
                     PaintGlobalCooldown(state.crossbarArt or state, state.button:GetAttribute("spell1"))
@@ -3091,6 +3112,10 @@ SlashCmdList.TOTEMBUTTONS = function(message)
         return
     end
     local key = message:lower():match("^%s*(%a+)%s*$")
+    if key == "maelstrom" and addon.ReportMaelstromGlow then
+        addon.ReportMaelstromGlow()
+        return
+    end
     if key == "blocked" then
         print("Totem Buttons: " .. (TotemButtonsDB.lastBlockedAction
             or "no blocked action recorded."))
