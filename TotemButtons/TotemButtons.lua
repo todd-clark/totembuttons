@@ -68,15 +68,15 @@ local function Readable(value)
     return not (issecretvalue and issecretvalue(value))
 end
 
--- Match Blizzard's action-button low-mana vertex color.
-local lowManaShade = 0.5
-local function PaintAuraManaTint(art, lowMana)
-    if art.lowMana == lowMana then return true end
-    local shade = lowMana and lowManaShade or 1
-    if pcall(art.icon.SetVertexColor, art.icon, shade, shade, 1) then
-        art.lowMana = lowMana
-        return true
-    end
+local buttonTintColors = {
+    normal = { 1, 1, 1 },
+    mana = { 0.5, 0.5, 1 }, -- Blizzard's action-button low-mana tint.
+    range = { 1, 0.25, 0.25 },
+}
+local function SetButtonTint(art, color)
+    if art.buttonTint == color then return end
+    art.icon:SetVertexColor(unpack(buttonTintColors[color]))
+    art.buttonTint = color
 end
 
 local function EditModeActive()
@@ -160,12 +160,11 @@ local function UpdateAuraManaTint(layer, state)
     local lowMana = state.lowMana == true and state.spells[1] ~= 6673
     local painted = false
     for _, art in ipairs(layer.buttons) do
-        if PaintAuraManaTint(art, lowMana) then painted = true end
+        if pcall(SetButtonTint, art, lowMana and "mana" or "normal") then painted = true end
     end
     -- A restricted aura child may reject tinting. Let the tinted base icon
     -- show through the addon-owned layer in that case.
-    local dimOnFailure = state.kind == "shield" or state.kind == "judgement"
-    layer.host.manaDim = dimOnFailure and lowMana and not painted and 0.35 or nil
+    layer.host.manaDim = lowMana and not painted and 0.35 or nil
 end
 
 local function SetAuraLayerOpacity(host, alpha)
@@ -376,6 +375,11 @@ local function GatheringSpell()
     end
 end
 
+local function DisplayedSpell(art, selected)
+    local gathering = not art.alternateSpell and GatheringSpell()
+    return art.alternateSpell or gathering or selected, gathering
+end
+
 local function UpdateTimedAuraArtwork(state, barMoved)
     local art = state.crossbarArt or state
     local host = art.host
@@ -510,9 +514,8 @@ local function UpdateTimedAuraArtwork(state, barMoved)
     return state.nativeAuraLayers[name] ~= nil
 end
 
--- Judgement can also be unusable for reasons such as a missing seal.
--- Check its resource requirement independently when usability is inconclusive.
-local function BelowJudgementManaCost(spell)
+-- Check the displayed spell's mana cost when its usability is inconclusive.
+local function BelowSpellManaCost(spell)
     if not C_Spell.GetSpellPowerCost then return false end
     local manaType = Enum.PowerType.Mana
     local mana = UnitPower("player", manaType)
@@ -533,13 +536,15 @@ local function BelowJudgementManaCost(spell)
     return false
 end
 
-local function UpdateLowMana(state, spell)
+local function UpdateLowMana(state, selected)
+    local spell = DisplayedSpell(state.crossbarArt or state, selected)
     local lowMana = false
-    if spell and C_Spell.IsSpellUsable then
-        local usable, insufficientPower = C_Spell.IsSpellUsable(spell)
+    if spell then
+        local usable, insufficientPower
+        if C_Spell.IsSpellUsable then usable, insufficientPower = C_Spell.IsSpellUsable(spell) end
         lowMana = Readable(insufficientPower) and insufficientPower == true
-        if not lowMana and state.kind == "judgement" and not (Readable(usable) and usable == true) then
-            lowMana = BelowJudgementManaCost(spell)
+        if not lowMana and not (Readable(usable) and usable == true) then
+            lowMana = BelowSpellManaCost(spell)
         end
     end
     if state.lowMana == lowMana then return false end
@@ -562,22 +567,15 @@ local function PaintButtonTint(state, effect)
     end
     local art = state.crossbarArt or state
     local lowPower = state.lowMana and not (state.spells[1] == 6673 and effect)
-    local color = not GatheringSpell() and (tint and "range" or (lowPower and "mana" or "normal")) or "normal"
+    local _, gathering = DisplayedSpell(art)
+    local color = not gathering and (tint and "range" or (lowPower and "mana" or "normal")) or "normal"
     if state.kind == "judgement" then
         art.icon:SetDesaturated(color == "normal" and art.judgementInactive == true)
     elseif state.kind ~= "aura" and state.kind ~= "stance" and not IsDirectSpell(state) and state.kind ~= "nova" then
-        art.icon:SetDesaturated(color == "normal" and not effect and not GatheringSpell()
+        art.icon:SetDesaturated(color == "normal" and not effect and not gathering
             and TotemButtonsDB.greyInactive ~= false)
     end
-    if art.buttonTint == color then return end
-    if color == "range" then
-        art.icon:SetVertexColor(1, 0.25, 0.25)
-    elseif color == "mana" then
-        art.icon:SetVertexColor(lowManaShade, lowManaShade, 1)
-    else
-        art.icon:SetVertexColor(1, 1, 1)
-    end
-    art.buttonTint = color
+    SetButtonTint(art, color)
 end
 
 local function SetCooldownSweepTime(cooldown, timer, start, duration, rate)
@@ -715,8 +713,7 @@ local function PaintSelection(state)
     local showingJudgement = state.kind == "judgement" and selected ~= nil
         and selected == state.flyout:GetAttribute("judgementSpell")
     local name = selected and C_Spell.GetSpellName(selected)
-    local gathering = not art.alternateSpell and GatheringSpell()
-    local displaySpell = art.alternateSpell or gathering or selected
+    local displaySpell, gathering = DisplayedSpell(art, selected)
     local texture = displaySpell and C_Spell.GetSpellTexture(displaySpell)
     local effect = ActiveEffect(state, name)
     art.icon:SetTexture(texture or 134400)
@@ -2912,6 +2909,7 @@ events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
 events:RegisterUnitEvent("UNIT_AURA", "player")
 events:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
+events:RegisterEvent("SPELL_UPDATE_USABLE")
 events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 if isPaladin or class == "WARRIOR" then
     events:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
@@ -3046,9 +3044,11 @@ events:SetScript("OnEvent", function(_, event, slot, action, spellID)
         for _, state in ipairs(states) do
             if state.host or state.crossbarArt then UpdateTimer(state) end
         end
-    elseif event == "UNIT_POWER_UPDATE" then
+    elseif event == "UNIT_POWER_UPDATE" or event == "SPELL_UPDATE_USABLE" then
         local powerType = class == "WARRIOR" and "RAGE" or "MANA"
-        if not Readable(action) or action ~= powerType or EditModeActive() then return end
+        if EditModeActive() or (event == "UNIT_POWER_UPDATE" and (not Readable(action) or action ~= powerType)) then
+            return
+        end
         for _, state in ipairs(states) do
             if state.host or state.crossbarArt then
                 local spell = state.button:GetAttribute("spell1")

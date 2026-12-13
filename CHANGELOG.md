@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.91
+
+- Share resource tint and mana-cost fallback across all buttons and both bar types.
+- Use the displayed spell for resource checks, including alternate Magma Totem, and refresh when spell usability changes.
+
+## 0.2.90
+
+- Apply the shared low-mana fallbacks to the Paladin seal picker, including when a seal is active.
+
 ## 0.2.89
 
 - Restore motion on both proc bolts after verifying their alternating colors.
