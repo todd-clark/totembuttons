@@ -17,7 +17,7 @@ local elements = isShaman and {
     { key = "shields", label = "Shields", spells = {324, 408510}, kind = "shield" },
     { key = "nova", label = "Fire Nova", spells = {408341}, kind = "nova" },
     { key = "stormstrike", label = "Stormstrike", spells = {17364}, kind = "stormstrike" },
-    { key = "lightningbolt", label = "Lightning Bolt", macroLabel = "Bolt", spells = {403}, kind = "spell" },
+    { key = "lightningbolt", label = "Lightning Bolt", macroShortName = "Bolt", spells = {403}, kind = "spell" },
 } or isPaladin and {
     { key = "auras", label = "Auras", spells = {465, 7294, 19746, 19876, 19888, 19891, 20218}, kind = "aura" },
     { key = "seals", label = "Seals", spells = paladinSeals, kind = "seal" },
@@ -2400,10 +2400,15 @@ local function RegisterCopy(original, key, label)
     })
 end
 
-local function MacroButton(body)
+local function MacroButtonKey(body)
+    if not Readable(body) or type(body) ~= "string" then return nil end
     local lines = "\n" .. NormalizeMacroBody(body) .. "\n"
-    local key = lines:match("\n# TotemButtons:([%a%d%-]+)[ \t]*\n")
+    return lines:match("\n# TotemButtons:([%a%d%-]+)[ \t]*\n")
         or lines:match("\n# ElementTotemButtons:(%a+)[ \t]*\n")
+end
+
+local function MacroButton(body)
+    local key = MacroButtonKey(body)
     if not key then return end
     if buttonsByKey[key] then return buttonsByKey[key] end
     local element, copy = key:match("^(%a+)%-([1-9]%d*)$")
@@ -2738,7 +2743,7 @@ local function PickUpButton(state, newCopy)
     end
     if GetCursorInfo() then return end
     local byButton, names = ScanButtonMacros()
-    local macroName = "TB " .. (state.macroLabel or state.label)
+    local macroName = "TB " .. (state.macroShortName or state.label)
     local key, name = state.key, macroName
     -- Crossbar selections belong to the slot, so placements can share a macro.
     newCopy = newCopy or (state.onBar and not addon.IsGamepadUIEnabled())
@@ -3027,6 +3032,9 @@ events:SetScript("OnEvent", function(_, event, slot, action, spellID)
         C_Timer.After(1, function() ReconcileSlotKeys(false) end)
     end
     if event == "ACTIONBAR_SLOT_CHANGED" and Readable(slot) and type(slot) == "number" and slot > 0 then
+        -- PLAYER_REGEN_ENABLED schedules a full scan. Resolving an unseen
+        -- copy through MacroButton would create protected frames here.
+        if InCombatLockdown() then return end
         for _, state in ipairs(states) do
             if state.action == slot or state.crossbarSlot == slot then
                 ScheduleRefresh()
@@ -3035,7 +3043,7 @@ events:SetScript("OnEvent", function(_, event, slot, action, spellID)
         end
         local kind, id = GetActionInfo(slot)
         if not Readable(kind) or (kind == "macro"
-            and (not Readable(id) or (id and MacroButton(GetMacroBody(id))))) then
+            and (not Readable(id) or (id and MacroButtonKey(GetMacroBody(id))))) then
             ScheduleRefresh()
         end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then

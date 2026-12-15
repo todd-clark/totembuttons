@@ -47,6 +47,62 @@ local explicit = { requireHoverModifier = false, shiftFlyouts = true }
 addon.MigrateHoverModifier(explicit)
 assert(explicit.requireHoverModifier == false and explicit.shiftFlyouts == nil)
 
+-- Exercise the actual settings pickup path while a bar owns the hidden label.
+do
+    local function helper(name)
+        return assert(main:match("local function " .. name .. "%b().-\nend"))
+    end
+    local run = assert(loadstring(table.concat({
+        helper("HideMacroLabel"), helper("RestoreMacroLabel"), helper("ButtonMacroBody"),
+        helper("NormalizeMacroBody"), helper("PickUpButton"),
+        helper("MacroButtonKey"),
+        "return HideMacroLabel, RestoreMacroLabel, PickUpButton, MacroButtonKey",
+    }, "\n")))
+    local picked, created, body
+    local env = setmetatable({
+        Readable = function() return true end,
+        InCombatLockdown = function() return false end,
+        GetCursorInfo = function() end,
+        ScanButtonMacros = function() return {}, {} end,
+        addon = { IsGamepadUIEnabled = function() return false end },
+        TotemButtonsDB = {},
+        CreateMacro = function(name, _, text) created, body = name, text return 121 end,
+        GetMacroBody = function() return body end,
+        PickupMacro = function(id) picked = id end,
+    }, { __index = _G })
+    setfenv(run, env)
+    local hide, restore, pickup, marker = run()
+    assert(marker(nil) == nil and marker("/cast Foo") == nil)
+    assert(marker("# ElementTotemButtons:fire\r\n") == "fire")
+    local slotEvent = assert(main:match('if event == "ACTIONBAR_SLOT_CHANGED".-elseif event == "UNIT_SPELLCAST_SUCCEEDED"'))
+    assert(slotEvent:find("MacroButtonKey(", 1, true) and not slotEvent:find("MacroButton(", 1, true))
+    local definitions = assert(main:match("local paladinSeals = .-local elements = .-or {}"))
+    local count = 0
+    for _, class in ipairs({"PALADIN", "SHAMAN", "WARRIOR"}) do
+        local loadButtons = assert(loadstring(definitions .. "\nreturn elements"))
+        setfenv(loadButtons, { class = class, isShaman = class == "SHAMAN", isPaladin = class == "PALADIN" })
+        for _, state in ipairs(loadButtons()) do
+            count = count + 1
+            local key = state.key
+            local label = { alpha = 0.8, GetAlpha = function(self) return self.alpha end,
+                SetAlpha = function(self, value) self.alpha = value end }
+            state.host = { Name = label, GetName = function() end }
+            hide(state)
+            assert(label.alpha == 0)
+            for _, copy in ipairs({false, true}) do
+                picked, state.onBar = nil, copy
+                pickup(state, false)
+                local base = key == "lightningbolt" and "Bolt" or state.label
+                assert(picked == 121 and created == "TB " .. base .. (copy and " 2" or ""))
+                assert(#created <= 16 and marker(body) == key .. (copy and "-2" or ""))
+            end
+            restore(state)
+            assert(label.alpha == 0.8)
+        end
+    end
+    assert(count == 15)
+end
+
 local selectSource = assert(main:match('SetAttribute%("selectSpell", %[%[(.-)%]%]'))
 local confirmSource = assert(main:match('SetAttribute%("confirmChoice", %[%[(.-)%]%]'))
 local function fakeFrame()

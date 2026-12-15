@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.93
+
+- Check macro markers without creating protected buttons during slot changes. Refresh copies after combat on regular bars and the crossbar.
+
+## 0.2.92
+
+- Fix clicking and dragging additional buttons from settings when a bar label is hidden. Keep Lightning Bolt’s short macro name separate from the label widget.
+
 ## 0.2.91
 
 - Share resource tint and mana-cost fallback across all buttons and both bar types.
